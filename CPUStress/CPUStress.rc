@@ -102,6 +102,7 @@ BEGIN
         MENUITEM "&Suspend",                    ID_THREAD_SUSPEND
         MENUITEM "&Resume",                     ID_THREAD_RESUME
         MENUITEM "&Kill",                       ID_THREAD_KILL
+        MENUITEM "Re&name...	F2",              ID_THREAD_RENAME
         MENUITEM SEPARATOR
         POPUP "&Activity"
         BEGIN
@@ -141,6 +142,7 @@ BEGIN
     POPUP "&Options"
     BEGIN
         MENUITEM "&Always on Top",              ID_OPTIONS_ALWAYSONTOP
+        MENUITEM "&Minimize to Tray",           ID_OPTIONS_MINIMIZETOTRAY
         MENUITEM "&Dark Mode",                  ID_OPTIONS_DARKMODE
         MENUITEM SEPARATOR
         MENUITEM "&Font...",                    ID_OPTIONS_FONT
@@ -160,6 +162,7 @@ BEGIN
         MENUITEM "&Suspend",                    ID_THREAD_SUSPEND
         MENUITEM "&Resume",                     ID_THREAD_RESUME
         MENUITEM "&Kill",                       ID_THREAD_KILL
+        MENUITEM "Re&name...	F2",              ID_THREAD_RENAME
         MENUITEM SEPARATOR
         POPUP "&Activity"
         BEGIN
@@ -294,6 +297,17 @@ BEGIN
     PUSHBUTTON      "Cancel",IDCANCEL,203,197,50,14
 END
 
+IDD_RENAME DIALOGEX 0, 0, 220, 62
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Rename Thread"
+FONT 9, "Segoe UI", 0, 0, 0x0
+BEGIN
+    LTEXT           "&Name:",IDC_STATIC,7,11,28,8
+    EDITTEXT        IDC_NAME,38,8,175,14,ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK",IDOK,109,41,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,163,41,50,14
+END
+
 IDD_SYSINFO DIALOGEX 0, 0, 231, 129
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "System Information"
@@ -363,6 +377,7 @@ BEGIN
     VK_F6,          ID_PREV_PANE,           VIRTKEY, SHIFT
     "A",            ID_EDIT_SELECT_ALL,     VIRTKEY, CONTROL
     VK_F5,          ID_VIEW_REFRESH,        VIRTKEY 
+    VK_F2,          ID_THREAD_RENAME,       VIRTKEY 
 END
 
 
@@ -485,6 +500,8 @@ Any Core"
 P-cores"
     ID_RUNON_ECORES         "Restrict the thread to efficiency cores (CPU set)
 E-cores"
+    ID_THREAD_RENAME        "Give the thread a name (visible in debuggers and other tools)
+Rename"
     ID_WORKLOAD_MENU        "Choose the workload type for the selected threads\nWorkload"
     ID_VIEW_CPUGRAPHS       "Show or hide the per-CPU usage graphs \nCPU Graphs"
 END

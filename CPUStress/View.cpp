@@ -5,15 +5,18 @@
 #include "pch.h"
 #include "resource.h"
 #include <algorithm>
+#include <numeric>
 #include "View.h"
 #include "Thread.h"
 #include "AffinityDlg.h"
 #include "CPUSetsDlg.h"
 #include "WTLHelper.h"
 #include "CpuTopology.h"
+#include "Settings.h"
+#include "RenameDlg.h"
 
-CView::CView(CUpdateUIBase& ui, IMainFrame* pFrame) : m_UI(ui), m_pFrame(pFrame), m_ShowAllThreads(false) {
-	ui.UISetCheck(ID_VIEW_SHOWALLTHREADS, FALSE);
+CView::CView(CUpdateUIBase& ui, IMainFrame* pFrame) : m_UI(ui), m_pFrame(pFrame), m_ShowAllThreads(Settings::ShowAllThreads()) {
+	ui.UISetCheck(ID_VIEW_SHOWALLTHREADS, m_ShowAllThreads);
 }
 
 void CView::Refresh() {
@@ -216,12 +219,15 @@ bool CView::CompareItems(Thread& t1, Thread& t2, const SortInfo* si) {
 		case 13:	// TEB
 			return SortNumbers(t1.GetTeb(), t2.GetTeb(), si->SortAscending);
 
-		case 14:	// stack base, limit
-		case 15:
+		case 14:	// name
+			return SortStrings(t1.GetName(), t2.GetName(), si->SortAscending);
+
+		case 15:	// stack base, limit
+		case 16:
 			PVOID start1, end1, start2, end2;
 			t1.GetStackLimits(start1, end1);
 			t2.GetStackLimits(start2, end2);
-			return SortNumbers(si->SortColumn == 14 ? start1 : end1, si->SortColumn == 14 ? start2 : end2, si->SortAscending);
+			return SortNumbers(si->SortColumn == 15 ? start1 : end1, si->SortColumn == 15 ? start2 : end2, si->SortAscending);
 
 	}
 	return false;
@@ -320,6 +326,7 @@ void CView::UpdateUI() {
 	m_UI.UIEnable(ID_THREAD_RESUME, !threads.empty());
 	m_UI.UIEnable(ID_THREAD_KILL, !threads.empty());
 	m_UI.UIEnable(ID_THREAD_SUSPEND, !threads.empty());
+	m_UI.UIEnable(ID_THREAD_RENAME, threads.size() == 1);
 	m_UI.UIEnable(ID_THREAD_AFFINITY, threads.size() == 1);
 	m_UI.UIEnable(ID_THREAD_IDEALCPU, threads.size() == 1);
 	m_UI.UIEnable(ID_THREAD_SELECTEDCPUSETS, threads.size() == 1);
@@ -360,6 +367,7 @@ LRESULT CView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 		{ L"Workload", 70 },
 		{ L"History", 100 },
 		{ L"TEB", 123, LVCFMT_RIGHT },
+		{ L"Name", 140 },
 		//{ L"Stack Base", 130, LVCFMT_RIGHT },
 		//{ L"Stack Limit", 130, LVCFMT_RIGHT },
 	};
@@ -383,6 +391,32 @@ LRESULT CView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	CFont uiFont;
 	uiFont.CreateFontIndirect(&ncm.lfMessageFont);
 	m_BaseCharWidth = GetFontCharWidth(uiFont);
+
+	// restore the saved column layout, if it still matches the columns we have; the Name column
+	// is the last one but belongs next to Type by default
+	const int columnCount = (int)m_BaseColumnWidths.size();
+	std::vector<int> savedWidths, order;
+	if (Settings::LoadColumns(savedWidths, order) && (int)savedWidths.size() == columnCount) {
+		auto sorted = order;
+		std::sort(sorted.begin(), sorted.end());
+		bool valid = (int)sorted.size() == columnCount;
+		for (int c = 0; valid && c < columnCount; c++)
+			valid = sorted[c] == c;
+		if (valid) {
+			for (int c = 0; c < columnCount; c++)
+				m_BaseColumnWidths[c] = (std::max)(savedWidths[c], 20);	// never restore a column that can't be grabbed
+		}
+		else
+			order.clear();
+	}
+	else
+		order.clear();
+	if (order.empty()) {
+		order.resize(columnCount);
+		std::iota(order.begin(), order.end(), 0);
+		std::rotate(order.begin() + 4, order.end() - 1, order.end());
+	}
+	SetColumnOrderArray(columnCount, order.data());
 
 	ResizeColumns();
 
@@ -415,15 +449,34 @@ int CView::GetFontCharWidth(HFONT hFont) const {
 	return tm.tmAveCharWidth;
 }
 
+int CView::GetEffectiveCharWidth() const {
+	HFONT hFont = GetFont();
+	int curWidth = hFont ? GetFontCharWidth(hFont) : m_BaseCharWidth;
+	// dampen the growth: apply only two thirds of the proportional change so larger fonts don't widen columns excessively
+	return m_BaseCharWidth + (curWidth - m_BaseCharWidth) * 2 / 3;
+}
+
+void CView::SaveColumns() const {
+	if (m_BaseCharWidth <= 0)
+		return;
+	int count = (int)m_BaseColumnWidths.size();
+	int effectiveWidth = GetEffectiveCharWidth();
+	// store widths in units of the default font (the inverse of ResizeColumns) so they survive a font change
+	std::vector<int> widths(count), order(count);
+	for (int c = 0; c < count; c++)
+		widths[c] = ::MulDiv(GetColumnWidth(c), m_BaseCharWidth, effectiveWidth);
+	if (!GetColumnOrderArray(count, order.data()))
+		return;
+	Settings::SaveColumns(widths, order);
+}
+
 void CView::ResizeColumns() {
 	if (m_BaseCharWidth <= 0)
 		return;
 	// when no custom font is set, GetFont() is NULL and the control draws with the default UI
 	// font, so fall back to the baseline width -> ratio 1 (columns keep their designed widths)
 	HFONT hFont = GetFont();
-	int curWidth = hFont ? GetFontCharWidth(hFont) : m_BaseCharWidth;
-	// dampen the growth: apply only half the proportional change so larger fonts don't widen columns excessively
-	int effectiveWidth = m_BaseCharWidth + (curWidth - m_BaseCharWidth) * 2 / 3;
+	int effectiveWidth = GetEffectiveCharWidth();
 	for (size_t i = 0; i < m_BaseColumnWidths.size(); i++)
 		SetColumnWidth((int)i, ::MulDiv(m_BaseColumnWidths[i], effectiveWidth, m_BaseCharWidth));
 }
@@ -530,13 +583,17 @@ LRESULT CView::OnGetDispInfo(int, LPNMHDR hdr, BOOL&) {
 				::StringCchPrintf(item.pszText, item.cchTextMax, L"0x%p", data.GetTeb());
 				break;
 
-			case 14: // stack base
-			case 15: // stack limit
+			case 14: // name
+				::StringCchCopy(item.pszText, item.cchTextMax, data.GetName());
+				break;
+
+			case 15: // stack base
+			case 16: // stack limit
 			{
 				void* start;
 				void* end;
 				data.GetStackLimits(start, end);
-				::StringCchPrintf(item.pszText, item.cchTextMax, L"0x%p", col == 14 ? start : end);
+				::StringCchPrintf(item.pszText, item.cchTextMax, L"0x%p", col == 15 ? start : end);
 				break;
 			}
 		}
@@ -569,6 +626,20 @@ LRESULT CView::OnThreadActivity(WORD, WORD id, HWND, BOOL&) {
 
 LRESULT CView::OnThreadWorkload(WORD, WORD id, HWND, BOOL&) {
 	SetThreadWorkload((WorkloadType)(id - ID_WORKLOAD_SPIN));
+	return 0;
+}
+
+LRESULT CView::OnThreadRename(WORD, WORD, HWND, BOOL&) {
+	auto selected = GetSelectedThreads();
+	if (selected.size() != 1)
+		return 0;
+
+	CRenameDlg dlg(selected[0]->GetName());
+	if (dlg.DoModal(m_hWnd) == IDOK) {
+		if (!selected[0]->SetName(dlg.GetName()))
+			AtlMessageBox(m_hWnd, L"Failed to set the thread name.", IDR_MAINFRAME, MB_ICONERROR);
+		Redraw();
+	}
 	return 0;
 }
 
@@ -639,6 +710,7 @@ LRESULT CView::OnThreadKill(WORD, WORD, HWND, BOOL&) {
 LRESULT CView::OnShowAllThreads(WORD, WORD, HWND, BOOL&) {
 	m_ShowAllThreads = !m_ShowAllThreads;
 	m_UI.UISetCheck(ID_VIEW_SHOWALLTHREADS, m_ShowAllThreads);
+	Settings::ShowAllThreads(m_ShowAllThreads);
 
 	return 0;
 }

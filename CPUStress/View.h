@@ -22,6 +22,9 @@ public:
 
 	void Refresh();
 	BOOL PreTranslateMessage(MSG* pMsg);
+	int GetUserThreadCount() const {
+		return (int)m_ThreadMgr.GetUserThreads().size();
+	}
 	Thread& GetItem(int index);
 	std::shared_ptr<Thread> GetFullItem(int index) const;
 
@@ -29,6 +32,8 @@ public:
 	void SetThreadActivity(int activity);
 	void SetThreadWorkload(WorkloadType type);
 	std::vector<std::shared_ptr<Thread>> GetSelectedThreads() const;
+	// remembers column widths and order for the next run
+	void SaveColumns() const;
 
 	DWORD OnPrePaint(int /*idCtrl*/, LPNMCUSTOMDRAW /*lpNMCustomDraw*/);
 	DWORD OnSubItemPrePaint(int /*idCtrl*/, LPNMCUSTOMDRAW /*lpNMCustomDraw*/);
@@ -50,6 +55,7 @@ public:
 		COMMAND_RANGE_HANDLER(ID_ACTIVITY_LOW, ID_ACTIVITY_MAXIMUM, OnThreadActivity)
 		COMMAND_RANGE_HANDLER(ID_WORKLOAD_SPIN, ID_WORKLOAD_MEMORY, OnThreadWorkload)
 		COMMAND_RANGE_HANDLER(ID_RUNON_ANY, ID_RUNON_ECORES, OnRunOn)
+		COMMAND_ID_HANDLER(ID_THREAD_RENAME, OnThreadRename)
 		COMMAND_RANGE_HANDLER(ID_PRIORITY_IDLE, ID_PRIORITY_TIMECRITICAL, OnSetThreadPriority)
 		COMMAND_RANGE_HANDLER(ID_PRIORITYCLASS_IDLE, ID_PRIORITYCLASS_REALTIME, OnSetProcessPriority)
 		COMMAND_ID_HANDLER(ID_THREAD_CREATENEWTHREAD, OnNewThread)
@@ -82,6 +88,7 @@ private:
 	void UpdateUI();
 	void ResizeColumns();
 	int GetFontCharWidth(HFONT hFont) const;
+	int GetEffectiveCharWidth() const;
 
 	LRESULT OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnSetFont(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
@@ -92,6 +99,7 @@ private:
 	LRESULT OnItemChanged(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnThreadActivity(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnThreadWorkload(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	LRESULT OnThreadRename(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnRunOn(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnNewThread(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT On4NewThread(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);

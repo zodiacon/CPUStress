@@ -21,6 +21,9 @@ public:
 	
 	CMainFrame();
 
+	static constexpr UINT WM_APP_APPLY_TOPMOST = WM_APP + 1;
+	static constexpr UINT WM_APP_TRAY = WM_APP + 2;
+
 	bool IsCPUSetsAvailable() const;
 	BOOL PreTranslateMessage(MSG* pMsg) override;
 	BOOL OnIdle() override;
@@ -30,7 +33,14 @@ public:
 	BEGIN_MSG_MAP(CMainFrame)
 		MESSAGE_HANDLER(WM_CREATE, OnCreate)
 		MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
+		MESSAGE_HANDLER(WM_APP_APPLY_TOPMOST, OnApplyTopmost)
 		MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingChange)
+		MESSAGE_HANDLER(WM_SYSCOMMAND, OnSysCommand)
+		MESSAGE_HANDLER(WM_APP_TRAY, OnTrayNotify)
+		MESSAGE_HANDLER(WM_TIMER, OnTimer)
+		MESSAGE_RANGE_HANDLER(0xC000, 0xFFFF, OnRegisteredMessage)
+		COMMAND_ID_HANDLER(ID_OPTIONS_MINIMIZETOTRAY, OnMinimizeToTray)
+		COMMAND_ID_HANDLER(ID_TRAY_RESTORE, OnTrayRestore)
 		NOTIFY_CODE_HANDLER(TBN_DROPDOWN, OnToolBarDropDown)
 		COMMAND_ID_HANDLER(ID_OPTIONS_DARKMODE, OnDarkMode)
 		COMMAND_ID_HANDLER(ID_OPTIONS_FONT, OnOptionsFont)
@@ -58,6 +68,7 @@ private:
 //	LRESULT NotifyHandler(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/)
 
 	LRESULT OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnApplyTopmost(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled);
 	LRESULT OnFileExit(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnViewToolBar(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -73,8 +84,22 @@ private:
 	LRESULT OnOptionsFont(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnToolBarDropDown(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnSettingChange(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnSysCommand(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnTrayNotify(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnTimer(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnRegisteredMessage(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnMinimizeToTray(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	LRESULT OnTrayRestore(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 
 	void SetDarkMode(bool dark);
+	void SetToolbarVisible(bool visible);
+	void SetStatusBarVisible(bool visible);
+	void SetAlwaysOnTop(bool onTop);
+	void AddTrayIcon();
+	void RemoveTrayIcon();
+	void UpdateTrayTip();
+	void RestoreFromTray();
+	void ShowTrayMenu();
 	void InitMenu(HMENU hMenu);
 
 	// Inherited via IMainFrame
@@ -83,6 +108,10 @@ private:
 
 private:
 	bool m_StartMaximized{ false };
+	bool m_ToolbarHidden{ false };
+	bool m_InTray{ false };
+	UINT m_TaskbarCreated{ 0 };
+	ULONGLONG m_LastIdle{ 0 }, m_LastTotal{ 0 };	// system times for the tray tooltip's CPU usage
 	CHorSplitterWindow m_splitter;	// list view on top, CPU graphs below
 	CView m_view;
 	CCPUGraphView m_graph;

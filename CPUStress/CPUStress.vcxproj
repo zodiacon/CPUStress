@@ -258,7 +258,7 @@
       <AdditionalManifestFiles>manifest.xml</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
-      <Command>signtool sign /sha1 72747c7bcc50d4d109b76f70db640909746144b5 /fd sha256 $(TargetPath)</Command>
+      <Command>signtool sign /a /sha1 005e539186924dedb83c0aecd2aeeea3044b88b7 /fd sha256 $(TargetPath)</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -331,7 +331,7 @@
       <AdditionalManifestFiles>manifest.xml</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
-      <Command>signtool sign /sha1 72747c7bcc50d4d109b76f70db640909746144b5 /t http://timestamp.digicert.com /fd sha256 $(TargetPath)</Command>
+      <Command>signtool sign /a /sha1 005e539186924dedb83c0aecd2aeeea3044b88b7 /t http://timestamp.digicert.com /fd sha256 $(TargetPath)</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -354,6 +354,7 @@
     <ClCompile Include="CPUGraphView.cpp" />
     <ClCompile Include="CpuTopology.cpp" />
     <ClCompile Include="Telemetry.cpp" />
+    <ClCompile Include="RenameDlg.cpp" />
     <ClCompile Include="View.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -371,6 +372,7 @@
     <ClInclude Include="CPUGraphView.h" />
     <ClInclude Include="CpuTopology.h" />
     <ClInclude Include="Telemetry.h" />
+    <ClInclude Include="RenameDlg.h" />
     <ClInclude Include="View.h" />
   </ItemGroup>
   <ItemGroup>

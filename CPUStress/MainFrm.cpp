@@ -13,6 +13,11 @@
 #include "ToolbarHelper.h"
 #include "DarkMode/DarkModeSubclass.h"
 #include "Settings.h"
+#include <shellapi.h>
+
+static constexpr UINT SC_ALWAYSONTOP = 0x1000;		// system menu command; must be a multiple of 16 below 0xF000
+static constexpr UINT_PTR TrayTimer = 100;
+static constexpr UINT TrayId = 1;
 
 CMainFrame::CMainFrame() : m_view(*this, this) {
 }
@@ -49,7 +54,7 @@ LRESULT CMainFrame::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/
 	InitMenu(GetMenu());
 
 	CToolBarCtrl tb;
-	tb.Create(m_hWnd, nullptr, nullptr, ATL_SIMPLE_TOOLBAR_PANE_STYLE, 0, ATL_IDW_TOOLBAR);
+	tb.Create(m_hWnd, nullptr, nullptr, ATL_SIMPLE_TOOLBAR_PANE_STYLE | TBSTYLE_LIST, 0, ATL_IDW_TOOLBAR);
 	CImageList tbImages;
 	tbImages.Create(32, 32, ILC_COLOR32 | ILC_COLOR, 8, 4);
 
@@ -111,6 +116,23 @@ LRESULT CMainFrame::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/
 	UIAddStatusBar(m_hWndStatusBar);
 	UISetCheck(ID_VIEW_TOOLBAR, 1);
 	UISetCheck(ID_VIEW_STATUS_BAR, 1);
+	if (!Settings::ToolbarVisible()) {
+		m_ToolbarHidden = true;
+		SetToolbarVisible(false);
+	}
+	if (!Settings::StatusBarVisible())
+		SetStatusBarVisible(false);
+	UISetCheck(ID_OPTIONS_ALWAYSONTOP, Settings::AlwaysOnTop());
+	UISetCheck(ID_OPTIONS_MINIMIZETOTRAY, Settings::MinimizeToTray());
+	m_TaskbarCreated = ::RegisterWindowMessage(L"TaskbarCreated");		// sent when Explorer restarts, which drops tray icons
+
+	// "Always on Top" is also available from the title bar (system) menu
+	if (CMenuHandle sysMenu = GetSystemMenu(FALSE)) {
+		sysMenu.InsertMenu(0, MF_BYPOSITION | MF_SEPARATOR);
+		sysMenu.InsertMenu(0, MF_BYPOSITION | MF_STRING | (Settings::AlwaysOnTop() ? MF_CHECKED : 0), SC_ALWAYSONTOP, L"Always on &Top");
+	}
+	if (Settings::AlwaysOnTop())
+		PostMessage(WM_APP_APPLY_TOPMOST);		// topmost doesn't stick on a window that isn't shown yet
 
 	bool dark = Settings::DarkMode();
 	UISetCheck(ID_OPTIONS_DARKMODE, dark);
@@ -161,7 +183,15 @@ LRESULT CMainFrame::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/
 	return 0;
 }
 
+LRESULT CMainFrame::OnApplyTopmost(UINT, WPARAM, LPARAM, BOOL&) {
+	SetAlwaysOnTop(true);
+	return 0;
+}
+
 LRESULT CMainFrame::OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
+	RemoveTrayIcon();
+	m_view.SaveColumns();
+
 	// the splitter position survives while the graphs are hidden, so it is saved either way
 	CRect rcSplitter;
 	m_splitter.GetClientRect(&rcSplitter);
@@ -190,14 +220,173 @@ LRESULT CMainFrame::OnFileExit(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
 	return 0;
 }
 
-LRESULT CMainFrame::OnViewToolBar(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	static BOOL bVisible = TRUE;	// initially visible
-	bVisible = !bVisible;
+void CMainFrame::SetToolbarVisible(bool visible) {
 	CReBarCtrl rebar = m_hWndToolBar;
 	int nBandIndex = rebar.IdToIndex(ATL_IDW_BAND_FIRST);	// toolbar is the only band
-	rebar.ShowBand(nBandIndex, bVisible);
-	UISetCheck(ID_VIEW_TOOLBAR, bVisible);
+	rebar.ShowBand(nBandIndex, visible);
+	UISetCheck(ID_VIEW_TOOLBAR, visible);
 	UpdateLayout();
+}
+
+void CMainFrame::SetStatusBarVisible(bool visible) {
+	::ShowWindow(m_hWndStatusBar, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
+	UISetCheck(ID_VIEW_STATUS_BAR, visible);
+	UpdateLayout();
+}
+
+void CMainFrame::SetAlwaysOnTop(bool onTop) {
+	SetWindowPos(onTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+	UISetCheck(ID_OPTIONS_ALWAYSONTOP, onTop);
+	if (CMenuHandle sysMenu = GetSystemMenu(FALSE))
+		sysMenu.CheckMenuItem(SC_ALWAYSONTOP, MF_BYCOMMAND | (onTop ? MF_CHECKED : MF_UNCHECKED));
+}
+
+void CMainFrame::AddTrayIcon() {
+	NOTIFYICONDATA nid{ sizeof(nid) };
+	nid.hWnd = m_hWnd;
+	nid.uID = TrayId;
+	nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+	nid.uCallbackMessage = WM_APP_TRAY;
+	nid.hIcon = (HICON)::LoadImage(_Module.GetResourceInstance(), MAKEINTRESOURCE(IDR_MAINFRAME), IMAGE_ICON,
+		::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_SHARED);
+	wcscpy_s(nid.szTip, L"CPU Stress");
+	if (::Shell_NotifyIcon(NIM_ADD, &nid)) {
+		m_InTray = true;
+		m_LastIdle = m_LastTotal = 0;
+		UpdateTrayTip();
+		SetTimer(TrayTimer, 1000);
+	}
+}
+
+void CMainFrame::RemoveTrayIcon() {
+	if (!m_InTray)
+		return;
+	KillTimer(TrayTimer);
+	NOTIFYICONDATA nid{ sizeof(nid) };
+	nid.hWnd = m_hWnd;
+	nid.uID = TrayId;
+	::Shell_NotifyIcon(NIM_DELETE, &nid);
+	m_InTray = false;
+}
+
+void CMainFrame::UpdateTrayTip() {
+	// system-wide CPU usage since the previous call, plus how many stress threads exist
+	FILETIME idle, kernel, user;
+	::GetSystemTimes(&idle, &kernel, &user);
+	auto to64 = [](const FILETIME& ft) { return ((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime; };
+	ULONGLONG i = to64(idle), total = to64(kernel) + to64(user);		// kernel time includes idle
+	int percent = -1;
+	if (m_LastTotal && total > m_LastTotal)
+		percent = (int)(100 - (i - m_LastIdle) * 100 / (total - m_LastTotal));
+	m_LastIdle = i;
+	m_LastTotal = total;
+
+	NOTIFYICONDATA nid{ sizeof(nid) };
+	nid.hWnd = m_hWnd;
+	nid.uID = TrayId;
+	nid.uFlags = NIF_TIP;
+	CString tip;
+	tip.Format(L"CPU Stress - %d thread(s)", m_view.GetUserThreadCount());
+	if (percent >= 0)
+		tip.AppendFormat(L"\nCPU usage: %d%%", percent);
+	wcscpy_s(nid.szTip, tip);
+	::Shell_NotifyIcon(NIM_MODIFY, &nid);
+}
+
+void CMainFrame::RestoreFromTray() {
+	RemoveTrayIcon();
+	ShowWindow(SW_SHOW);
+	if (IsIconic())
+		ShowWindow(SW_RESTORE);
+	SetForegroundWindow(m_hWnd);
+}
+
+void CMainFrame::ShowTrayMenu() {
+	CMenu menu;
+	menu.CreatePopupMenu();
+	menu.AppendMenu(MF_STRING, ID_TRAY_RESTORE, L"&Restore");
+	menu.SetMenuDefaultItem(ID_TRAY_RESTORE, FALSE);
+	menu.AppendMenu(MF_STRING | (Settings::AlwaysOnTop() ? MF_CHECKED : 0), ID_OPTIONS_ALWAYSONTOP, L"&Always on Top");
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(MF_STRING, ID_APP_EXIT, L"E&xit");
+
+	POINT pt;
+	::GetCursorPos(&pt);
+	SetForegroundWindow(m_hWnd);		// required so the menu closes when clicking elsewhere
+	::TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, m_hWnd, nullptr);
+	PostMessage(WM_NULL);
+}
+
+LRESULT CMainFrame::OnSysCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled) {
+	switch (wParam & 0xFFF0) {
+		case SC_ALWAYSONTOP: {
+			BOOL h;
+			return OnAlwaysOnTop(0, 0, nullptr, h);
+		}
+
+		case SC_MINIMIZE:
+			if (Settings::MinimizeToTray() && !m_InTray) {
+				// hide instead of minimizing so the placement stays "normal" and the taskbar button goes away
+				ShowWindow(SW_HIDE);
+				AddTrayIcon();
+				return 0;
+			}
+			break;
+	}
+	handled = FALSE;
+	return 0;
+}
+
+LRESULT CMainFrame::OnTrayNotify(UINT, WPARAM, LPARAM lParam, BOOL&) {
+	switch (LOWORD(lParam)) {
+		case WM_LBUTTONUP:
+		case WM_LBUTTONDBLCLK:
+			RestoreFromTray();
+			break;
+		case WM_RBUTTONUP:
+		case WM_CONTEXTMENU:
+			ShowTrayMenu();
+			break;
+	}
+	return 0;
+}
+
+LRESULT CMainFrame::OnTimer(UINT, WPARAM id, LPARAM, BOOL& handled) {
+	if (id != TrayTimer) {
+		handled = FALSE;
+		return 0;
+	}
+	if (m_InTray)
+		UpdateTrayTip();
+	return 0;
+}
+
+LRESULT CMainFrame::OnRegisteredMessage(UINT msg, WPARAM, LPARAM, BOOL& handled) {
+	handled = FALSE;
+	if (msg == m_TaskbarCreated && m_InTray) {
+		m_InTray = false;		// the old icon is gone with the taskbar
+		AddTrayIcon();
+	}
+	return 0;
+}
+
+LRESULT CMainFrame::OnMinimizeToTray(WORD, WORD, HWND, BOOL&) {
+	bool enable = !Settings::MinimizeToTray();
+	Settings::MinimizeToTray(enable);
+	UISetCheck(ID_OPTIONS_MINIMIZETOTRAY, enable);
+	return 0;
+}
+
+LRESULT CMainFrame::OnTrayRestore(WORD, WORD, HWND, BOOL&) {
+	RestoreFromTray();
+	return 0;
+}
+
+LRESULT CMainFrame::OnViewToolBar(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	bool visible = !m_ToolbarHidden;
+	m_ToolbarHidden = visible;
+	SetToolbarVisible(!visible);
+	Settings::ToolbarVisible(!visible);
 	return 0;
 }
 
@@ -210,10 +399,9 @@ LRESULT CMainFrame::OnViewCPUGraphs(WORD, WORD, HWND, BOOL&) {
 }
 
 LRESULT CMainFrame::OnViewStatusBar(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	BOOL bVisible = !::IsWindowVisible(m_hWndStatusBar);
-	::ShowWindow(m_hWndStatusBar, bVisible ? SW_SHOWNOACTIVATE : SW_HIDE);
-	UISetCheck(ID_VIEW_STATUS_BAR, bVisible);
-	UpdateLayout();
+	bool visible = !::IsWindowVisible(m_hWndStatusBar);
+	SetStatusBarVisible(visible);
+	Settings::StatusBarVisible(visible);
 	return 0;
 }
 
@@ -248,10 +436,9 @@ LRESULT CMainFrame::OnProcessCPUSets(WORD, WORD, HWND, BOOL&) {
 }
 
 LRESULT CMainFrame::OnAlwaysOnTop(WORD, WORD, HWND, BOOL&) {
-	auto onTop = GetWindowLongPtr(GWL_EXSTYLE) & WS_EX_TOPMOST;
-	SetWindowPos(onTop ? HWND_NOTOPMOST : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);
-	UISetCheck(ID_OPTIONS_ALWAYSONTOP, !onTop);
-
+	bool onTop = (GetWindowLongPtr(GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;		// toggle
+	SetAlwaysOnTop(onTop);
+	Settings::AlwaysOnTop(onTop);
 	return 0;
 }
 

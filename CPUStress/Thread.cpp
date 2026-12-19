@@ -62,6 +62,20 @@ bool Thread::SetWorkloadType(WorkloadType type) {
 	return true;
 }
 
+CString Thread::GetName() const {
+	CString result;
+	PWSTR name = nullptr;
+	if (SUCCEEDED(::GetThreadDescription(_hThread.get(), &name)) && name) {
+		result = name;
+		::LocalFree(name);
+	}
+	return result;
+}
+
+bool Thread::SetName(PCWSTR name) {
+	return SUCCEEDED(::SetThreadDescription(_hThread.get(), name));
+}
+
 bool Thread::IsSuspended() const {
 	return _suspended;
 }

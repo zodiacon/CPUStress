@@ -56,6 +56,9 @@ public:
 		return _userCreated;
 	}
 	bool IsSuspended() const;
+	// thread description, as shown by debuggers and tools such as Process Explorer
+	CString GetName() const;
+	bool SetName(PCWSTR name);
 	int GetIdealCPU() const;
 	void SetIdealCPU(int cpu);
 	DWORD_PTR GetAffinity() const;

@@ -24,6 +24,7 @@
 #define IDI_ICON3                       217
 #define IDI_SELECT_NONE                 217
 #define IDD_SYSINFO                     219
+#define IDD_RENAME                      222
 #define IDI_ICON1                       221
 #define IDI_WORKLOAD                    221
 #define IDC_DUMMY                       1000
@@ -33,6 +34,7 @@
 #define IDC_LINK                        1007
 #define IDC_LIST1                       1008
 #define IDC_LIST                        1008
+#define IDC_NAME                        1009
 #define ID_THREAD_CREATENEWTHREAD       32777
 #define ID_THREAD_CREATE4THREADS        32778
 #define ID_THREAD_SUSPEND               32779
@@ -86,14 +88,17 @@
 #define ID_RUNON_ANY                    32827
 #define ID_RUNON_PCORES                 32828
 #define ID_RUNON_ECORES                 32829
+#define ID_THREAD_RENAME                32830
+#define ID_OPTIONS_MINIMIZETOTRAY       32831
+#define ID_TRAY_RESTORE                 32832
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        222
-#define _APS_NEXT_COMMAND_VALUE         32830
-#define _APS_NEXT_CONTROL_VALUE         1009
+#define _APS_NEXT_RESOURCE_VALUE        223
+#define _APS_NEXT_COMMAND_VALUE         32833
+#define _APS_NEXT_CONTROL_VALUE         1010
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <vector>
 #include "WTLHelper.h"
 
 //
@@ -52,6 +54,55 @@ struct Settings {
 		DWORD value = ratio;
 		::RegSetKeyValue(HKEY_CURRENT_USER, RegPath, L"SplitterRatio",
 			REG_DWORD, &value, sizeof(value));
+	}
+
+	// plain on/off options, saved as DWORDs
+	static bool GetFlag(PCWSTR name, bool defaultValue) {
+		DWORD value = defaultValue ? 1 : 0, size = sizeof(value);
+		::RegGetValue(HKEY_CURRENT_USER, RegPath, name, RRF_RT_REG_DWORD, nullptr, &value, &size);
+		return value != 0;
+	}
+
+	static void SetFlag(PCWSTR name, bool value) {
+		DWORD v = value ? 1 : 0;
+		::RegSetKeyValue(HKEY_CURRENT_USER, RegPath, name, REG_DWORD, &v, sizeof(v));
+	}
+
+	static bool ShowAllThreads() { return GetFlag(L"ShowAllThreads", false); }
+	static void ShowAllThreads(bool show) { SetFlag(L"ShowAllThreads", show); }
+	static bool AlwaysOnTop() { return GetFlag(L"AlwaysOnTop", false); }
+	static void AlwaysOnTop(bool top) { SetFlag(L"AlwaysOnTop", top); }
+	static bool MinimizeToTray() { return GetFlag(L"MinimizeToTray", false); }
+	static void MinimizeToTray(bool tray) { SetFlag(L"MinimizeToTray", tray); }
+	static bool ToolbarVisible() { return GetFlag(L"ToolbarVisible", true); }
+	static void ToolbarVisible(bool show) { SetFlag(L"ToolbarVisible", show); }
+	static bool StatusBarVisible() { return GetFlag(L"StatusBarVisible", true); }
+	static void StatusBarVisible(bool show) { SetFlag(L"StatusBarVisible", show); }
+
+	// list view column layout: widths (in units of the default font, see CView) and display order, by column index.
+	// stored as { count, widths[count], order[count] }
+	static bool LoadColumns(std::vector<int>& widths, std::vector<int>& order) {
+		DWORD size = 0;
+		if (::RegGetValue(HKEY_CURRENT_USER, RegPath, L"Columns", RRF_RT_REG_BINARY, nullptr, nullptr, &size) != ERROR_SUCCESS ||
+			size < sizeof(int))
+			return false;
+		std::vector<int> data(size / sizeof(int));
+		size = (DWORD)(data.size() * sizeof(int));
+		if (::RegGetValue(HKEY_CURRENT_USER, RegPath, L"Columns", RRF_RT_REG_BINARY, nullptr, data.data(), &size) != ERROR_SUCCESS)
+			return false;
+		int count = data[0];
+		if (count <= 0 || count > 64 || data.size() != 1 + 2 * (size_t)count)
+			return false;
+		widths.assign(data.begin() + 1, data.begin() + 1 + count);
+		order.assign(data.begin() + 1 + count, data.end());
+		return true;
+	}
+
+	static void SaveColumns(const std::vector<int>& widths, const std::vector<int>& order) {
+		std::vector<int> data{ (int)widths.size() };
+		data.insert(data.end(), widths.begin(), widths.end());
+		data.insert(data.end(), order.begin(), order.end());
+		::RegSetKeyValue(HKEY_CURRENT_USER, RegPath, L"Columns", REG_BINARY, data.data(), (DWORD)(data.size() * sizeof(int)));
 	}
 
 	static bool CPUGraphs() {
