@@ -7,6 +7,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CPUStress", "CPUStress\CPUS
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WTLHelper", "WTLHelper\WTLHelper\WTLHelper.vcxproj", "{AE53419F-A769-4548-8E15-E311904DF7DF}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CPUStress.Tests", "CPUStress.Tests\CPUStress.Tests.vcxproj", "{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -41,6 +43,15 @@ Global
 		{AE53419F-A769-4548-8E15-E311904DF7DF}.ReleaseSigned|x64.Build.0 = ReleaseSigned|x64
 		{AE53419F-A769-4548-8E15-E311904DF7DF}.ReleaseSigned|x86.ActiveCfg = ReleaseSigned|Win32
 		{AE53419F-A769-4548-8E15-E311904DF7DF}.ReleaseSigned|x86.Build.0 = ReleaseSigned|Win32
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.Debug|x64.ActiveCfg = Debug|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.Debug|x64.Build.0 = Debug|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.Debug|x86.ActiveCfg = Debug|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.Release|x64.ActiveCfg = Release|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.Release|x64.Build.0 = Release|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.Release|x86.ActiveCfg = Release|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.ReleaseSigned|x64.ActiveCfg = Release|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.ReleaseSigned|x64.Build.0 = Release|x64
+		{5C3E6D0A-7B1F-4E5A-9A44-2D1C8E7F0B63}.ReleaseSigned|x86.ActiveCfg = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
