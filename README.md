@@ -1,3 +1,5 @@
 # CPU Stress v4.0
 
-![Screenshot](https://github.com/zodiacon/CPUStress/blob/master/cpustressv3.png)
+![CPU Stress in light mode](cpustress-light.png)
+
+![CPU Stress in dark mode](cpustress-dark.png)
